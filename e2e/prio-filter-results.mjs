@@ -25,6 +25,22 @@ try {
   const rows = ids => expectKeys('[data-testid="prio-row"]', 'data-key', ids);
   const queue = ids => expectKeys('[data-prio-queue-key]', 'data-prio-queue-key', ids);
   const has = (key, value) => page.waitForURL(url => url.searchParams.get(key) === value);
+  const selectedTicket = page.locator('[data-prio-agenda]');
+  const queueLink = key => page.locator(`[data-prio-queue-key="${key}"]`);
+  const card = key => queueLink(key).locator('..');
+  const assertSelected = async key => {
+    await has('ticket', key);
+    await settled();
+    assert.equal(await selectedTicket.getAttribute('data-ticket'), key);
+    assert.equal(await queueLink(key).getAttribute('aria-current'), 'true');
+  };
+  const clickCard = async (key, area) => {
+    const target = area === 'padding' ? card(key) : card(key).locator('p').first();
+    await target.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await target.boundingBox();
+    await page.mouse.click(area === 'padding' ? x + width - 4 : x + 4, y + (area === 'padding' ? 4 : height / 2));
+    await assertSelected(key);
+  };
   const assertHiddenFallbacks = async () => {
     for (const selector of ['#prio-level-controls', '#prio-filter-controls']) {
       const form = page.locator(selector);
@@ -79,7 +95,7 @@ try {
     await mkdir(evidence, { recursive: true });
     await page.screenshot({ path: evidence + '/step-0.png' });
   }
-  for (const [step, ids] of [['epic-check', [6]], ['done', [4, 5]], ['new', [1, 3, 6, 9]], ['backlog', [1, 3, 6, 9]]]) {
+  for (const [step, ids] of [['epic-check', [2, 6]], ['done', [4, 5]], ['new', [1, 3, 6, 9]], ['backlog', [1, 3, 6, 9]]]) {
     await page.locator('[data-prio-step=' + step + ']').click();
     await has('step', step);
     await settled();
@@ -90,8 +106,37 @@ try {
     assert.equal(params.get('cutoff'), '2026-11-20T10:00:00Z');
     assert.equal(params.has('period') || params.has('preset'), false);
     await queue(ids);
+    const current = await selectedTicket.getAttribute('data-ticket');
+    const alternate = ids.map(id => 'DCAI-' + id).find(key => key !== current);
+    await clickCard(alternate, 'padding');
+    await clickCard(current, 'meta');
+    if (step === 'epic-check') {
+      for (const id of ids) assert.match(await card('DCAI-' + id).innerText(), /1 Kind in Arbeit → In Arbeit/);
+    }
     if (evidence && step === 'done') await page.screenshot({ path: evidence + '/step-2.png' });
   }
+
+  await page.context().route('https://jira.example/**', route => route.fulfill({ body: 'Jira ticket' }));
+  const selected = await selectedTicket.getAttribute('data-ticket');
+  const jiraKey = ['DCAI-1', 'DCAI-3'].find(key => key !== selected);
+  const popupPromise = page.waitForEvent('popup');
+  await card(jiraKey).getByRole('link', { name: jiraKey + ' in Jira öffnen' }).click();
+  const popup = await popupPromise;
+  await popup.waitForURL('https://jira.example/browse/' + jiraKey);
+  await popup.close();
+  await assertSelected(selected);
+
+  await page.keyboard.press('Tab');
+  await queueLink(jiraKey).focus();
+  assert.equal(await card(jiraKey).evaluate(el => getComputedStyle(el).outlineWidth), '2px');
+  assert.equal(await queueLink(jiraKey).evaluate(el => getComputedStyle(el).outlineStyle), 'none');
+  await page.keyboard.press('Enter');
+  await assertSelected(jiraKey);
+  await page.getByText('Ticket bearbeiten', { exact: true }).click();
+  await page.getByLabel('Priorität', { exact: true }).selectOption('High');
+  await page.getByRole('button', { name: 'Priorität speichern' }).click();
+  await card(jiraKey).getByText(/Triage · High/).waitFor();
+  await assertSelected(jiraKey);
 
   // Simulate an open tab whose JavaScript predates the revision header.
   await page.evaluate(() => { window.prioPreviousDocument = true; });
@@ -128,7 +173,7 @@ try {
   assert.equal(await noScript.getByTestId('prio-row').count(), 6);
   await noScript.close();
 
-  console.log('Prio browser results passed for each filter, both no-JS fallbacks, the cutoff change, all five steps, and a stale-client reload.');
+  console.log('Prio browser results passed for filters, fallbacks, all five steps, card selection, Jira links, priority editing, and a stale-client reload.');
 } finally {
   await browser.close();
 }
