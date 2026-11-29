@@ -19,6 +19,10 @@
   <div hx-boost="true" hx-target="#prio-panel" hx-swap="innerHTML show:none"
        hx-sync="#prio-panel:drop" hx-history="false" data-prio-agenda
        data-step="{{.Step}}" data-ticket="{{.SelectedKey}}" data-window="{{.Meeting.ID}}">
+  {{/* Keep the visibility rule with the forms when HTMX swaps the agenda. */}}
+  <style media="(scripting: enabled)">
+    [data-prio-fallback-submit] { display: none; }
+  </style>
   {{range .Params}}<input type="hidden" data-filterparam name="{{.Name}}" value="{{.Value}}">{{end}}
   {{if .PresetLoadingResults}}
   <div data-prio-preset-loading hx-get="{{.PresetResultsHref}}" hx-trigger="load"
@@ -72,7 +76,7 @@
           {{template "prio-level-option" (dict "Value" "all" "Label" "Alle" "Selected" .Filters.Level.Value)}}
         </div>
       </fieldset>
-      <noscript><button type="submit" class="btn" data-variant="outline">Ebene übernehmen</button></noscript>
+      <button type="submit" class="btn" data-variant="outline" data-prio-fallback-submit>Ebene übernehmen</button>
     </form>
   </div>
   <nav aria-label="Meeting-Agenda" class="app-surface flex flex-wrap gap-1 p-2 sm:gap-2">

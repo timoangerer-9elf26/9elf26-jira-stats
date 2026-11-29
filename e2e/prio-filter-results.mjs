@@ -25,12 +25,22 @@ try {
   const rows = ids => expectKeys('[data-testid="prio-row"]', 'data-key', ids);
   const queue = ids => expectKeys('[data-prio-queue-key]', 'data-prio-queue-key', ids);
   const has = (key, value) => page.waitForURL(url => url.searchParams.get(key) === value);
+  const assertHiddenFallbacks = async () => {
+    for (const selector of ['#prio-level-controls', '#prio-filter-controls']) {
+      const form = page.locator(selector);
+      assert.doesNotMatch(await form.textContent(), /<button\b/, selector);
+      const fallback = form.locator('button[type="submit"]');
+      assert.equal(await fallback.count(), 1, selector);
+      assert.equal(await fallback.isVisible(), false, selector);
+    }
+  };
 
   await page.goto(address.href);
   await page.locator('[data-testid="prio-row"]').first().waitFor();
   await preset.locator('option[value="42"]').waitFor({ state: 'attached' });
   await rows([1, 2, 4, 6]);
   await overview.locator('summary').click();
+  await assertHiddenFallbacks();
   assert.deepEqual(await preset.locator('option').evaluateAll(options => options.map(option => option.value)), ['all', '42']);
   assert.equal(await overview.locator('input[name=level]:not([type=hidden])').count(), 0);
   assert.equal(await shared.getByRole('button').count(), 0);
@@ -44,6 +54,7 @@ try {
   await level.click();
   await has('level', 'unparented');
   await settled();
+  await assertHiddenFallbacks();
   await rows([1, 3, 4, 5, 6, 9]);
 
   await preset.selectOption('42');
@@ -100,7 +111,24 @@ try {
   await page.locator('[data-testid="prio-row"]').first().waitFor();
   await rows([1, 3, 4, 5, 9]);
   assert.deepEqual(errors, []);
-  console.log('Prio browser results passed for each filter, the cutoff change, all five steps, and a stale-client reload.');
+
+  const noScript = await browser.newPage({ javaScriptEnabled: false });
+  await noScript.goto(address.href);
+  await noScript.locator('label[for=prio-level-unparented]').click();
+  await noScript.getByRole('button', { name: 'Ebene übernehmen' }).click();
+  assert.equal(new URL(noScript.url()).searchParams.get('level'), 'unparented');
+  assert.equal(await noScript.getByTestId('prio-row').count(), 7);
+
+  await noScript.getByTestId('prio-filters').locator('summary').click();
+  await noScript.getByLabel('Nur seit Stichtag').check();
+  await noScript.getByRole('button', { name: 'Filter übernehmen' }).click();
+  const fallbackParams = new URL(noScript.url()).searchParams;
+  assert.equal(fallbackParams.get('level'), 'unparented');
+  assert.equal(fallbackParams.get('period'), 'since');
+  assert.equal(await noScript.getByTestId('prio-row').count(), 6);
+  await noScript.close();
+
+  console.log('Prio browser results passed for each filter, both no-JS fallbacks, the cutoff change, all five steps, and a stale-client reload.');
 } finally {
   await browser.close();
 }
