@@ -10,21 +10,20 @@ import (
 )
 
 func TestPrioEpicCheckDerivesExpectedStatus(t *testing.T) {
-	const openChildrenReason = "Epic fertig, aber offene Kinder"
 	tests := []struct {
 		key, status, label, reason string
 		children                   []string
 	}{
-		{"DCAI-2521", "Ready To Do", "Fertig", "", []string{
+		{"DCAI-2521", "Ready To Do", "Fertig", "Alle 10 Kinder fertig", []string{
 			"Released / Deployed", "Released / Deployed", "Released / Deployed", "Released / Deployed", "Released / Deployed",
 			"Released / Deployed", "Released / Deployed", "Released / Deployed", "Released / Deployed", "Released / Deployed",
 		}},
-		{"DCAI-10", "Refinement", "Fertig", "", []string{"Ready for Release", "Canceled"}},
-		{"DCAI-11", "Review / Testing", "Fertig", "", []string{"DONE (This Sprint)"}},
-		{"DCAI-12", "Triage", "In Arbeit", "", []string{"In Progress", "Triage"}},
-		{"DCAI-13", "Ready To Do", "In Arbeit", "", []string{"Released / Deployed", "Ready To Do"}},
-		{"DCAI-14", "Released / Deployed", "In Arbeit", openChildrenReason, []string{"Refinement", "Canceled"}},
-		{"DCAI-15", "Ready for Release", "In Arbeit", openChildrenReason, []string{"Review / Testing", "Released / Deployed"}},
+		{"DCAI-10", "Refinement", "Fertig", "1 Kind fertig", []string{"Ready for Release", "Canceled"}},
+		{"DCAI-11", "Review / Testing", "Fertig", "1 Kind fertig", []string{"DONE (This Sprint)"}},
+		{"DCAI-12", "Triage", "In Arbeit", "1 Kind in Arbeit", []string{"In Progress", "Triage"}},
+		{"DCAI-13", "Ready To Do", "In Arbeit", "1 von 2 Kindern fertig", []string{"Released / Deployed", "Ready To Do"}},
+		{"DCAI-14", "Released / Deployed", "In Arbeit", "Epic fertig, aber 1 Kind offen", []string{"Refinement", "Canceled"}},
+		{"DCAI-15", "Ready for Release", "In Arbeit", "Epic fertig, aber 2 Kinder offen", []string{"Review / Testing", "Refinement", "Released / Deployed"}},
 		{"DCAI-16", "Ready To Do", "", "", []string{"Triage", "Canceled"}},
 		{"DCAI-17", "Ready To Do", "", "", []string{"Canceled"}},
 		{"DCAI-18", "Ready To Do", "", "", nil},
@@ -55,14 +54,19 @@ func TestPrioEpicCheckDerivesExpectedStatus(t *testing.T) {
 			if !present {
 				return
 			}
+			_, card, _ := strings.Cut(queue, `data-prio-queue-key="`+tc.key+`"`)
+			card, _, _ = strings.Cut(card, "</li>")
+			if !strings.Contains(card, tc.reason+" → "+tc.label) {
+				t.Errorf("queue card is missing the reason and target")
+			}
 			page := get(t, address+"&ticket="+tc.key)
 			_, panel, found := strings.Cut(page, `aria-label="Epic-Vorschlag"`)
 			panel, _, _ = strings.Cut(panel, "</section>")
 			if !found || !strings.Contains(panel, "Vorschlag · "+tc.label) {
 				t.Errorf("page missing suggestion %q", tc.label)
 			}
-			if got := strings.Contains(panel, openChildrenReason); got != (tc.reason != "") {
-				t.Errorf("panel shows reopen reason = %v, want %v", got, tc.reason != "")
+			if !strings.Contains(panel, tc.reason) {
+				t.Errorf("panel is missing reason %q", tc.reason)
 			}
 			if !strings.Contains(panel, fmt.Sprintf("Direkte Kinder (%d)", len(tc.children))) {
 				t.Error("page is missing the direct-child count")

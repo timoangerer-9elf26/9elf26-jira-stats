@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/timoangerer-9elf26/9elf26-jira-stats/internal/store"
@@ -62,11 +63,19 @@ func (s *Server) prioEpicSuggestions(issues []store.PrioIssue) map[string]*prioE
 		switch {
 		case status == "done" && planned+doing > 0:
 			suggestion.TargetGroup, suggestion.Label = "doing", "In Arbeit"
-			suggestion.Reason = "Epic fertig, aber offene Kinder"
+			suggestion.Reason = fmt.Sprintf("Epic fertig, aber %s offen", prioChildCount(planned+doing))
 		case done == relevant:
 			suggestion.TargetGroup, suggestion.Label = "done", "Fertig"
-		case doing > 0 || done > 0 && planned > 0:
+			suggestion.Reason = prioChildCount(done) + " fertig"
+			if done > 1 {
+				suggestion.Reason = "Alle " + suggestion.Reason
+			}
+		case doing > 0:
 			suggestion.TargetGroup, suggestion.Label = "doing", "In Arbeit"
+			suggestion.Reason = prioChildCount(doing) + " in Arbeit"
+		case done > 0 && planned > 0:
+			suggestion.TargetGroup, suggestion.Label = "doing", "In Arbeit"
+			suggestion.Reason = fmt.Sprintf("%d von %d Kindern fertig", done, relevant)
 		}
 		if suggestion.TargetGroup == "" || suggestion.TargetGroup == status {
 			continue
@@ -84,6 +93,13 @@ func (s *Server) prioEpicSuggestions(issues []store.PrioIssue) map[string]*prioE
 		suggestions[issue.Key] = suggestion
 	}
 	return suggestions
+}
+
+func prioChildCount(n int) string {
+	if n == 1 {
+		return "1 Kind"
+	}
+	return fmt.Sprintf("%d Kinder", n)
 }
 
 func (panel *prioTicketPanel) showEpicSuggestion(suggestion *prioEpicSuggestion) {

@@ -138,7 +138,7 @@ func (s *Server) prioAgenda(ctx context.Context, q url.Values, edit prioEdit) (p
 			reviewedEpic = row
 		}
 		if suggestion := suggestions[issue.Key]; suggestion != nil {
-			row.EpicReviewNote = suggestion.Reason
+			row.EpicReviewNote = suggestion.Reason + " → " + suggestion.Label
 			steps[1].Rows = append(steps[1].Rows, row)
 		}
 		if !filters.keepsLevel(issue) {

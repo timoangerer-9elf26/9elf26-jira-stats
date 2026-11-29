@@ -23,6 +23,30 @@
   <style media="(scripting: enabled)">
     [data-prio-fallback-submit] { display: none; }
   </style>
+  <style>
+    .prio-queue-card { position: relative; }
+    .prio-queue-card:hover { background-color: var(--muted); }
+    .prio-queue-card:has(> [data-prio-queue-key][aria-current="true"]) {
+      border-color: var(--primary);
+      background-color: var(--accent);
+    }
+    .prio-queue-card > [data-prio-queue-key]::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+    }
+    .prio-queue-card > [data-prio-queue-key]:focus-visible { outline: none; }
+    .prio-queue-card:has(> [data-prio-queue-key]:focus-visible) {
+      outline: 2px solid var(--ring);
+      outline-offset: -2px;
+    }
+    /* Keep secondary links and native controls above the selection link. */
+    .prio-queue-card :is(a[href]:not([data-prio-queue-key]), button, input, select, textarea, label, summary, [data-card-control]) {
+      position: relative;
+      z-index: 2;
+    }
+  </style>
   {{range .Params}}<input type="hidden" data-filterparam name="{{.Name}}" value="{{.Value}}">{{end}}
   {{if .PresetLoadingResults}}
   <div data-prio-preset-loading hx-get="{{.PresetResultsHref}}" hx-trigger="load"
@@ -111,8 +135,8 @@
     {{if .Current.Rows}}
     <ul class="app-scroll max-h-36 overflow-y-auto p-2 lg:max-h-[65vh]" data-prio-scroll="queue">
       {{range .Current.Rows}}
-      <li class="rounded-md border p-2 text-sm{{if eq .Key $.SelectedKey}} border-primary bg-accent{{else}} border-transparent{{end}}">
-        <a class="block rounded-sm hover:underline" href="{{.SelectHref}}" data-prio-queue-key="{{.Key}}" {{if eq .Key $.SelectedKey}}aria-current="true"{{end}}>
+      <li class="prio-queue-card rounded-md border border-transparent p-2 text-sm">
+        <a class="block hover:underline" href="{{.SelectHref}}" data-prio-queue-key="{{.Key}}" {{if eq .Key $.SelectedKey}}aria-current="true"{{end}}>
           <span class="font-mono text-xs text-muted-foreground">{{.Key}}</span>
           {{template "type-badge" (dict "Type" .Type "Testid" "")}}
           <strong class="mt-1 block">{{.Summary}}</strong>
