@@ -9,6 +9,7 @@ import (
 type prioEpicSuggestion struct {
 	TargetGroup string
 	Label       string
+	Reason      string
 	ChildCount  int
 	Children    []prioEpicChildGroup
 	Transitions []prioTicketTransition
@@ -36,6 +37,10 @@ func (s *Server) prioEpicSuggestions(issues []store.PrioIssue) map[string]*prioE
 		if !strings.EqualFold(issue.Type, "Epic") {
 			continue
 		}
+		status := prioStatusGroup(issue.Status)
+		if status != statusPlanned && status != "doing" && status != "done" {
+			continue
+		}
 		children := childrenByParent[issue.Key]
 		byGroup := make(map[string][]prioEpicChild)
 		for _, child := range children {
@@ -48,14 +53,22 @@ func (s *Server) prioEpicSuggestions(issues []store.PrioIssue) map[string]*prioE
 			})
 		}
 
-		suggestion := &prioEpicSuggestion{ChildCount: len(children)}
 		relevant := len(children) - len(byGroup["canceled"])
-		switch status := prioStatusGroup(issue.Status); {
-		case status == statusPlanned && len(byGroup["doing"]) > 0:
+		if relevant == 0 {
+			continue
+		}
+		planned, doing, done := len(byGroup[statusPlanned]), len(byGroup["doing"]), len(byGroup["done"])
+		suggestion := &prioEpicSuggestion{ChildCount: len(children)}
+		switch {
+		case status == "done" && planned+doing > 0:
 			suggestion.TargetGroup, suggestion.Label = "doing", "In Arbeit"
-		case status == "doing" && relevant > 0 && len(byGroup["done"]) == relevant:
+			suggestion.Reason = "Epic fertig, aber offene Kinder"
+		case done == relevant:
 			suggestion.TargetGroup, suggestion.Label = "done", "Fertig"
-		default:
+		case doing > 0 || done > 0 && planned > 0:
+			suggestion.TargetGroup, suggestion.Label = "doing", "In Arbeit"
+		}
+		if suggestion.TargetGroup == "" || suggestion.TargetGroup == status {
 			continue
 		}
 		for _, group := range []struct{ id, label string }{

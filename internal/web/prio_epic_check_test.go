@@ -1,12 +1,75 @@
 package web_test
 
 import (
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/timoangerer-9elf26/9elf26-jira-stats/internal/jira"
 )
+
+func TestPrioEpicCheckDerivesExpectedStatus(t *testing.T) {
+	const openChildrenReason = "Epic fertig, aber offene Kinder"
+	tests := []struct {
+		key, status, label, reason string
+		children                   []string
+	}{
+		{"DCAI-2521", "Ready To Do", "Fertig", "", []string{
+			"Released / Deployed", "Released / Deployed", "Released / Deployed", "Released / Deployed", "Released / Deployed",
+			"Released / Deployed", "Released / Deployed", "Released / Deployed", "Released / Deployed", "Released / Deployed",
+		}},
+		{"DCAI-10", "Refinement", "Fertig", "", []string{"Ready for Release", "Canceled"}},
+		{"DCAI-11", "Review / Testing", "Fertig", "", []string{"DONE (This Sprint)"}},
+		{"DCAI-12", "Triage", "In Arbeit", "", []string{"In Progress", "Triage"}},
+		{"DCAI-13", "Ready To Do", "In Arbeit", "", []string{"Released / Deployed", "Ready To Do"}},
+		{"DCAI-14", "Released / Deployed", "In Arbeit", openChildrenReason, []string{"Refinement", "Canceled"}},
+		{"DCAI-15", "Ready for Release", "In Arbeit", openChildrenReason, []string{"Review / Testing", "Released / Deployed"}},
+		{"DCAI-16", "Ready To Do", "", "", []string{"Triage", "Canceled"}},
+		{"DCAI-17", "Ready To Do", "", "", []string{"Canceled"}},
+		{"DCAI-18", "Ready To Do", "", "", nil},
+		{"DCAI-19", "Released / Deployed", "", "", []string{"Canceled"}},
+		{"DCAI-20", "Released / Deployed", "", "", []string{"Released / Deployed"}},
+		{"DCAI-21", "Canceled", "", "", []string{"Released / Deployed"}},
+		{"DCAI-22", "Ready To Do", "", "", []string{"Released / Deployed", "Unknown"}},
+		{"DCAI-23", "In Progress", "", "", []string{"Ready To Do", "Released / Deployed"}},
+	}
+	fixture := &jira.FakeClient{}
+	for i, tc := range tests {
+		fixture.Issues = append(fixture.Issues, jira.Issue{Key: tc.key, Type: "Epic", Status: tc.status})
+		for j, status := range tc.children {
+			fixture.Issues = append(fixture.Issues, jira.Issue{
+				Key: fmt.Sprintf("DCAI-%d", 3000+20*i+j), Type: "Task", ParentKey: tc.key, Status: status,
+			})
+		}
+	}
+	app := newWritablePrioApp(t, fixture)
+	address := app.URL + "/prio?step=epic-check"
+	queue := get(t, address)
+	for _, tc := range tests {
+		t.Run(tc.key, func(t *testing.T) {
+			present := strings.Contains(queue, `data-prio-queue-key="`+tc.key+`"`)
+			if present != (tc.label != "") {
+				t.Fatalf("in Epic-Prüfung = %v, want suggestion %q", present, tc.label)
+			}
+			if !present {
+				return
+			}
+			page := get(t, address+"&ticket="+tc.key)
+			_, panel, found := strings.Cut(page, `aria-label="Epic-Vorschlag"`)
+			panel, _, _ = strings.Cut(panel, "</section>")
+			if !found || !strings.Contains(panel, "Vorschlag · "+tc.label) {
+				t.Errorf("page missing suggestion %q", tc.label)
+			}
+			if got := strings.Contains(panel, openChildrenReason); got != (tc.reason != "") {
+				t.Errorf("panel shows reopen reason = %v, want %v", got, tc.reason != "")
+			}
+			if !strings.Contains(panel, fmt.Sprintf("Direkte Kinder (%d)", len(tc.children))) {
+				t.Error("page is missing the direct-child count")
+			}
+		})
+	}
+}
 
 func TestPrioEpicCheckSuggestsFromCurrentDirectChildrenAcrossTheProject(t *testing.T) {
 	fixture := &jira.FakeClient{Issues: []jira.Issue{

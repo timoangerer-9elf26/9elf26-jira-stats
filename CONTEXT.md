@@ -133,6 +133,13 @@ the default, **Ohne Parent** also includes unparented tickets, and **Alle**
 includes every level (`level=unparented|all`). Epic-Prüfung considers the
 whole project.
 
+Epic-Prüfung uses the current statuses of an Epic's direct children. Canceled
+children are excluded. All other children finished means **Fertig**. A child
+in progress or review, or a mix of finished and open children, means
+**In Arbeit** for an Epic still in planning. A finished Epic with open
+children gets a suggestion to move back to **In Arbeit**. Epics with no
+relevant children have no suggestion.
+
 **Ansicht der Übersicht** contains two options for the table. Changes apply
 automatically and the old results stay visible while a Jira search runs.
 

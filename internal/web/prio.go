@@ -43,6 +43,8 @@ type prioRow struct {
 	// Edited marks the row a just-landed priority write changed, so the response
 	// can highlight where the row moved to. Per-response only; never persisted.
 	Edited bool
+
+	EpicReviewNote string
 	// Error is the inline message a failed priority write leaves on this row
 	// ("" when none). The row itself is unmoved, since the priority did not change.
 	Error string

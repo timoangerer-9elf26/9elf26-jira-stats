@@ -114,6 +114,7 @@
           <strong class="mt-1 block">{{.Summary}}</strong>
         </a>
         <p class="my-1 text-xs text-muted-foreground">{{.Status}} · {{if .Priority}}{{.Priority}}{{else}}—{{end}}{{if and (eq $.Step "backlog") .CreatedLabel}} · Erstellt {{.CreatedLabel}}{{end}}</p>
+        {{if and (eq $.Step "epic-check") .EpicReviewNote}}<p class="my-1 text-xs font-medium">{{.EpicReviewNote}}</p>{{end}}
         {{template "prio-markers" .Markers}}
         {{if .Href}}<a class="text-xs underline" href="{{.Href}}" target="_blank" rel="noopener" aria-label="{{.Key}} in Jira öffnen">Jira ↗</a>{{end}}
       </li>
