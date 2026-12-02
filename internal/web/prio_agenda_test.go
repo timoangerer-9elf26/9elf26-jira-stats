@@ -328,6 +328,46 @@ func prioAgendaFilterFixture(cutoff time.Time) *jira.FakeClient {
 	}}
 }
 
+func TestPrioAgendaNewIncludesOnlyCurrentlyOpenTickets(t *testing.T) {
+	cutoff := time.Date(2026, time.November, 20, 10, 0, 0, 0, time.UTC)
+	created := cutoff.Add(time.Minute)
+	app := newTestAppWith(t, &jira.FakeClient{Issues: []jira.Issue{
+		{Key: "DCAI-1", Type: "Epic", Status: "Triage", CreatedAt: created},
+		{Key: "DCAI-2", Type: "Task", Status: "Refinement", CreatedAt: created},
+		{Key: "DCAI-3", Type: "Epic", Status: "Ready to Do", CreatedAt: created},
+		{Key: "DCAI-4", Type: "Task", Status: "In Progress", ParentKey: "DCAI-1", CreatedAt: created},
+		{Key: "DCAI-5", Type: "Epic", Status: "Review / Testing", CreatedAt: created},
+		{Key: "DCAI-6", Type: "Epic", Status: "DONE (This Sprint)", CreatedAt: created},
+		{Key: "DCAI-7", Type: "Epic", Status: "Ready for release", CreatedAt: created},
+		{Key: "DCAI-8", Type: "Task", Status: "Released / Deployed", CreatedAt: created},
+		{Key: "DCAI-9", Type: "Epic", Status: "Canceled", CreatedAt: created},
+		{Key: "DCAI-10", Type: "Epic", Status: "Triage", CreatedAt: cutoff.Add(-time.Minute)},
+	}}, cutoff.AddDate(0, 0, 7))
+	base := app.URL + "/prio?step=new&cutoff=" + url.QueryEscape(cutoff.Format(time.RFC3339))
+
+	for _, tc := range []struct {
+		level string
+		want  []string
+	}{
+		{"epic", []string{"DCAI-1", "DCAI-3", "DCAI-5"}},
+		{"unparented", []string{"DCAI-1", "DCAI-2", "DCAI-3", "DCAI-5"}},
+		{"all", []string{"DCAI-1", "DCAI-2", "DCAI-3", "DCAI-4", "DCAI-5"}},
+	} {
+		t.Run(tc.level, func(t *testing.T) {
+			page := get(t, base+"&level="+tc.level)
+			matches := regexp.MustCompile(`data-prio-queue-key="([^"]+)"`).FindAllStringSubmatch(page, -1)
+			var got []string
+			for _, match := range matches {
+				got = append(got, match[1])
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("Neu queue = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestPrioAgendaFiltersComposeWithWorkflow(t *testing.T) {
 	cutoff := time.Date(2026, time.November, 20, 10, 0, 0, 0, time.UTC)
 	fixture := prioAgendaFilterFixture(cutoff)
