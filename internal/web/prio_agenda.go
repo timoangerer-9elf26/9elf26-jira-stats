@@ -66,7 +66,7 @@ func (s *Server) prioAgenda(ctx context.Context, q url.Values, edit prioEdit) (p
 		{ID: prioOverview, Label: "Übersicht", Total: 1},
 		{ID: prioEpicCheck, Label: "Epic-Prüfung", Heading: "Epic-Prüfung"},
 		{ID: prioDone, Label: "Fertig", Heading: "Fertig seit Stichtag"},
-		{ID: prioNew, Label: "Neu", Heading: "Neu seit Stichtag"},
+		{ID: prioNew, Label: "Neu", Heading: "Offene Tickets seit Stichtag"},
 		{ID: prioBacklog, Label: "Backlog", Heading: "Backlog priorisieren"},
 	}
 	index := 0
@@ -151,12 +151,13 @@ func (s *Server) prioAgenda(ctx context.Context, q url.Values, edit prioEdit) (p
 		if events.DoneFromOpen {
 			steps[2].Rows = append(steps[2].Rows, row)
 		}
-		if events.New {
+		statusGroup := prioStatusGroup(issue.Status)
+		if events.New && (statusGroup == statusPlanned || statusGroup == "doing") {
 			steps[3].Rows = append(steps[3].Rows, row)
 		}
 		// The scoped Backlog corresponds to the two Planning (To Do) filters,
 		// which require parent IS EMPTY even for an Epic.
-		if prioStatusGroup(issue.Status) == statusPlanned && (filters.Level.Value == "all" || issue.ParentKey == "") {
+		if statusGroup == statusPlanned && (filters.Level.Value == "all" || issue.ParentKey == "") {
 			steps[4].Rows = append(steps[4].Rows, row)
 		}
 	}
