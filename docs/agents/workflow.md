@@ -61,13 +61,7 @@ Complete these checks **before enabling auto-merge or deploying**. Run them agai
 
 ## Commit messages
 
-End commit messages with:
-
-```
-Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
-```
-
-End PR bodies with the Claude Code attribution line.
+No agent attribution: no `Co-Authored-By` trailer in commits and no "Generated with" line in PR bodies.
 
 ## Worktree caveat
 
